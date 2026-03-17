@@ -255,7 +255,7 @@ function updateChart(municipioName, stateName) {
 
 const LC_W = 420;
 const LC_H = 168;
-const LC_M = { top: 12, right: 8, bottom: 38, left: 58 };
+const LC_M = { top: 18, right: 8, bottom: 38, left: 58 };
 const lcInnerW = LC_W - LC_M.left - LC_M.right;
 const lcInnerH = LC_H - LC_M.top - LC_M.bottom;
 
@@ -303,6 +303,12 @@ lineKeys.forEach(key => {
     .text(key);
 });
 
+lcSvg.append("text")
+  .attr("x", LC_W / 2).attr("y", 9)
+  .attr("text-anchor", "middle")
+  .attr("font-size", 11).attr("font-weight", "bold").attr("fill", "#444")
+  .text("Distribuição de probabilidade por decêndio");
+
 const lcG = lcSvg.append("g")
   .attr("transform", `translate(${LC_M.left},${LC_M.top})`);
 
@@ -343,7 +349,7 @@ const lcYAxisG = lcG.append("g");
 lcYAxisG.call(
   d3.axisLeft(lcYScale)
     .ticks(4)
-    .tickFormat(d => `${(d / 1000).toFixed(0)}k`)
+    .tickFormat(d3.format(".3~s"))
 );
 
 // Y axis label
@@ -404,7 +410,7 @@ function renderLineChart(rows) {
   lcYAxisG.transition().duration(300).call(
     d3.axisLeft(lcYScale)
       .ticks(4)
-      .tickFormat(d => `${(d / 1000).toFixed(0)}k`)
+      .tickFormat(d3.format(".3~s"))
   );
 
   // Update paths
@@ -457,6 +463,155 @@ function resetLineChart() {
     lcPaths[key].attr("d", null);
   });
 }
+
+// ============================================================
+// SECTION 6b: CENARIO COMPARISON CHART (p80 only)
+// ============================================================
+
+const CC_W = 420, CC_H = 168;
+const CC_M = { top: 18, right: 8, bottom: 38, left: 58 };
+const ccInnerW = CC_W - CC_M.left - CC_M.right;
+const ccInnerH = CC_H - CC_M.top - CC_M.bottom;
+
+const ccColors = { historical: '#2166ac', ssp585_gwl_3: '#d73027' };
+const ccLabels = { historical: 'Histórico', ssp585_gwl_3: 'SSP5-8.5 GWL3' };
+const ccKeys   = ['historical', 'ssp585_gwl_3'];
+
+const ccWrapper = d3.select("#comparechart-panel")
+  .style("display", "flex")
+  .style("flex-direction", "column")
+  .style("align-items", "stretch")
+  .style("width", "100%")
+  .style("padding", "10px 10px 6px 0");
+
+const ccSvg = ccWrapper
+  .append("svg")
+  .attr("viewBox", `0 0 ${CC_W} ${CC_H}`)
+  .attr("preserveAspectRatio", "xMidYMid meet")
+  .style("width", "100%")
+  .style("display", "block");
+
+const ccLegendDiv = ccWrapper
+  .append("div")
+  .style("flex-shrink", "0")
+  .style("display", "flex")
+  .style("flex-direction", "row")
+  .style("justify-content", "center")
+  .style("align-items", "center")
+  .style("gap", "24px")
+  .style("padding", "5px 0 2px")
+  .style("font-size", "13px")
+  .style("font-family", "Arial, sans-serif");
+
+ccKeys.forEach(key => {
+  const item = ccLegendDiv.append("div")
+    .style("display", "flex").style("align-items", "center").style("gap", "7px");
+  item.append("div")
+    .style("width", "22px").style("height", "3px")
+    .style("background", ccColors[key]).style("flex-shrink", "0");
+  item.append("span").style("color", "#333").text(ccLabels[key]);
+});
+
+ccSvg.append("text")
+  .attr("x", CC_W / 2).attr("y", 9)
+  .attr("text-anchor", "middle")
+  .attr("font-size", 11).attr("font-weight", "bold").attr("fill", "#444")
+  .text("Comparação de cenários · p80 por decêndio");
+
+const ccG = ccSvg.append("g").attr("transform", `translate(${CC_M.left},${CC_M.top})`);
+
+const ccPlaceholder = ccSvg.append("text")
+  .attr("x", CC_W / 2).attr("y", CC_H / 2)
+  .attr("text-anchor", "middle").attr("dominant-baseline", "middle")
+  .attr("font-size", 11).attr("fill", "#aaa").attr("font-style", "italic")
+  .text("\u2190 passe o mouse sobre um município");
+
+const ccXScale = d3.scaleLinear().domain([1, 36]).range([0, ccInnerW]);
+
+ccG.append("g")
+  .attr("transform", `translate(0,${ccInnerH})`)
+  .call(
+    d3.axisBottom(ccXScale)
+      .tickValues([1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34])
+      .tickFormat(d => meses[Math.floor((d - 1) / 3)].substring(0, 3))
+  );
+
+const ccYScale = d3.scaleLinear().range([ccInnerH, 0]);
+const ccGridG  = ccG.append("g");
+const ccYAxisG = ccG.append("g");
+
+ccYAxisG.call(d3.axisLeft(ccYScale).ticks(4).tickFormat(d3.format(".3~s")));
+
+ccG.append("text")
+  .attr("transform", "rotate(-90)")
+  .attr("x", -ccInnerH / 2).attr("y", -46)
+  .attr("text-anchor", "middle").attr("font-size", 11).attr("fill", "#555")
+  .text("p80 (kg/ha)");
+
+const ccLineFns = {}, ccPaths = {};
+ccKeys.forEach(key => {
+  ccLineFns[key] = d3.line()
+    .x(d => ccXScale(d.decendio))
+    .y(d => ccYScale(d.p80))
+    .defined(d => d.p80 != null && !isNaN(d.p80));
+  ccPaths[key] = ccG.append("path")
+    .attr("fill", "none")
+    .attr("stroke", ccColors[key])
+    .attr("stroke-width", 2);
+});
+
+function renderCompareChart(rows) {
+  // Pivot: group rows by cenario, index by order (decendio = index+1)
+  const byKey = {};
+  ccKeys.forEach(k => { byKey[k] = []; });
+  ccKeys.forEach(key => {
+    rows.filter(r => r.cenario === key)
+        .forEach((r, i) => byKey[key].push({ decendio: i + 1, p80: Number(r.p80) }));
+  });
+
+  const allVals = Object.values(byKey).flat().map(d => d.p80).filter(v => !isNaN(v));
+  const [, yMax] = d3.extent(allVals);
+  ccYScale.domain([0, yMax * 1.05]);
+
+  ccGridG.call(
+    d3.axisLeft(ccYScale).ticks(4).tickSize(-ccInnerW).tickFormat("")
+  ).call(g => {
+    g.select(".domain").remove();
+    g.selectAll(".tick line")
+      .attr("stroke", "#ffffff").attr("stroke-width", 0.7).attr("stroke-opacity", 0.8);
+  });
+
+  ccYAxisG.transition().duration(300)
+    .call(d3.axisLeft(ccYScale).ticks(4).tickFormat(d3.format(".3~s")));
+
+  ccKeys.forEach(key => {
+    ccPaths[key].datum(byKey[key]).transition().duration(300).attr("d", ccLineFns[key]);
+  });
+
+  ccPlaceholder.style("display", "none");
+}
+
+function resetCompareChart() {
+  ccPlaceholder.style("display", null);
+  ccKeys.forEach(key => ccPaths[key].attr("d", null));
+}
+
+const updateCompareChart = debounce(async function(geocodigo) {
+  if (!conn) return;
+  const cultura = document.getElementById('sel-cultura').value;
+  try {
+    const result = await conn.query(`
+      SELECT SowingDay, cenario, p80
+      FROM culturas
+      WHERE cultura = '${cultura}' AND geocodigo = '${geocodigo}'
+      ORDER BY cenario, SowingDay
+    `);
+    const rows = result.toArray();
+    rows.length > 0 ? renderCompareChart(rows) : resetCompareChart();
+  } catch (e) {
+    console.warn('Compare chart query error:', e);
+  }
+}, 80);
 
 // ============================================================
 // SECTION 7: MAPLIBRE GL + PMTILES MAP
@@ -588,6 +743,7 @@ map.on('mousemove', 'municipios-fill', (e) => {
 
   updateChart(name_muni, abbrev_state);
   updateLineChart(String(code_muni));
+  updateCompareChart(String(code_muni));
 });
 
 map.on('mouseleave', 'municipios-fill', () => {
@@ -601,6 +757,7 @@ map.on('mouseleave', 'municipios-fill', () => {
   map.getCanvas().style.cursor = '';
   popup.remove();
   resetLineChart();
+  resetCompareChart();
 });
 
 // ============================================================
